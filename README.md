@@ -121,3 +121,7 @@ responsible for verifying the driver version, backing up/snapshotting your
 containers, and anything that happens to your Proxmox install as a result of
 using this — I am not liable for broken containers, lost GPU passthrough, or
 any other damage.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

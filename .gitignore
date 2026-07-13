@@ -1,0 +1,7 @@
+# Downloaded NVIDIA driver installers (large binaries, fetched at runtime)
+NVIDIA-Linux-*.run
+.nvidia-driver-download.*
+
+# OS/editor cruft
+.DS_Store
+*.swp
