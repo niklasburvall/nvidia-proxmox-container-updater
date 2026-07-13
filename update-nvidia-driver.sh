@@ -65,6 +65,8 @@ if [ "${#CONTAINER_IDS[@]}" -eq 0 ]; then
   exit 1
 fi
 
+declare -A CONTAINER_NAMES
+
 for CID in "${CONTAINER_IDS[@]}"; do
   if ! [[ "${CID}" =~ ^[0-9]+$ ]]; then
     echo "ERROR: '${CID}' in CONTAINER_IDS is not a valid container ID." >&2
@@ -78,6 +80,21 @@ for CID in "${CONTAINER_IDS[@]}"; do
     echo "ERROR: container ${CID} is not running. Start it first with 'pct start ${CID}'." >&2
     exit 1
   fi
+  CONTAINER_NAMES["${CID}"]="$(pct config "${CID}" | sed -n 's/^hostname: //p')"
+done
+
+container_label() {
+  local cid="$1" name="${CONTAINER_NAMES[$1]:-}"
+  if [ -n "${name}" ]; then
+    echo "${cid} (${name})"
+  else
+    echo "${cid}"
+  fi
+}
+
+CONTAINER_LABELS=()
+for CID in "${CONTAINER_IDS[@]}"; do
+  CONTAINER_LABELS+=("$(container_label "${CID}")")
 done
 
 # Warn (don't silently proceed) if the host's kernel module doesn't match the
@@ -103,7 +120,7 @@ else
 fi
 
 echo ""
-echo "About to install NVIDIA driver ${DRIVER_VERSION} (userspace only) into container(s): ${CONTAINER_IDS[*]}"
+echo "About to install NVIDIA driver ${DRIVER_VERSION} (userspace only) into container(s): ${CONTAINER_LABELS[*]}"
 if ! confirm "Proceed?"; then
   echo "Aborted."
   exit 1
@@ -146,14 +163,15 @@ fi
 FAILED_CONTAINERS=()
 
 for CID in "${CONTAINER_IDS[@]}"; do
+  LABEL="$(container_label "${CID}")"
   echo ""
-  echo "=== Container ${CID} ==="
+  echo "=== Container ${LABEL} ==="
   CONTAINER_PATH="/tmp/$(basename "${DRIVER_FILE}")"
 
-  echo "==> Pushing driver into LXC container ${CID}..."
+  echo "==> Pushing driver into LXC container ${LABEL}..."
   if ! pct push "${CID}" "${DRIVER_FILE}" "${CONTAINER_PATH}"; then
-    echo "ERROR: failed to push driver into container ${CID}." >&2
-    FAILED_CONTAINERS+=("${CID}")
+    echo "ERROR: failed to push driver into container ${LABEL}." >&2
+    FAILED_CONTAINERS+=("${LABEL}")
     continue
   fi
 
@@ -162,8 +180,8 @@ for CID in "${CONTAINER_IDS[@]}"; do
 
   echo "==> Running driver installer inside container..."
   if ! pct exec "${CID}" -- bash "${CONTAINER_PATH}" --no-kernel-module -s; then
-    echo "ERROR: driver installation failed in container ${CID}." >&2
-    FAILED_CONTAINERS+=("${CID}")
+    echo "ERROR: driver installation failed in container ${LABEL}." >&2
+    FAILED_CONTAINERS+=("${LABEL}")
     pct exec "${CID}" -- rm -f "${CONTAINER_PATH}" || true
     continue
   fi
@@ -171,12 +189,12 @@ for CID in "${CONTAINER_IDS[@]}"; do
   echo "==> Cleaning up..."
   pct exec "${CID}" -- rm -f "${CONTAINER_PATH}"
 
-  echo "✓ Container ${CID} updated to driver ${DRIVER_VERSION}."
+  echo "✓ Container ${LABEL} updated to driver ${DRIVER_VERSION}."
 done
 
 echo ""
 if [ "${#FAILED_CONTAINERS[@]}" -eq 0 ]; then
-  echo "✓ Done! Driver ${DRIVER_VERSION} installed in container(s): ${CONTAINER_IDS[*]}"
+  echo "✓ Done! Driver ${DRIVER_VERSION} installed in container(s): ${CONTAINER_LABELS[*]}"
 else
   echo "✗ Completed with errors. Failed container(s): ${FAILED_CONTAINERS[*]}"
   exit 1
