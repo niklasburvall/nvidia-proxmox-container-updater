@@ -55,6 +55,13 @@ if ! command -v pct >/dev/null 2>&1; then
   exit 1
 fi
 
+# Some Proxmox/LXC versions print a harmless "lxc.cgroup.devices.allow is
+# deprecated" warning on every pct call. Filter just that line so it doesn't
+# drown out real output, without touching pct's exit status.
+pct() {
+  command pct "$@" 2> >(grep -Ev 'lxc\.cgroup\.devices\.allow is deprecated' >&2)
+}
+
 if ! [[ "${DRIVER_VERSION}" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
   echo "ERROR: DRIVER_VERSION ('${DRIVER_VERSION}') doesn't look like a valid version number. Edit the config section at the top of this script." >&2
   exit 1

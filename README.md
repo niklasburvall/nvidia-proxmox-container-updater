@@ -45,6 +45,31 @@ the GPU will stop working inside the containers.
    ./update-nvidia-driver.sh -y
    ```
 
+## Example run
+
+```
+root@pve:~# ./update-nvidia-driver.sh
+
+WARNING: 'nvidia-smi' not found on host — could not verify that the host kernel module matches DRIVER_VERSION=580.159.04.
+         Make sure it matches before continuing, or containers will lose GPU access.
+Continue anyway? [y/N] y
+
+About to install NVIDIA driver 580.159.04 (userspace only) into container(s): 100 (jellyfin)
+Proceed? [y/N] y
+==> Driver 580.159.04 already present at /root/NVIDIA-Linux-x86_64-580.159.04.run, skipping download.
+
+=== Container 100 (jellyfin) ===
+==> Pushing driver into LXC container 100 (jellyfin)...
+==> Setting executable permission inside container...
+==> Running driver installer inside container...
+Verifying archive integrity... OK
+Uncompressing NVIDIA Accelerated Graphics Driver for Linux-x86_64 580.159.04.....
+==> Cleaning up...
+✓ Container 100 (jellyfin) updated to driver 580.159.04.
+
+✓ Done! Driver 580.159.04 installed in container(s): 100 (jellyfin)
+```
+
 ## What it does
 
 1. Runs preflight checks (see below).
