@@ -87,3 +87,12 @@ if anything failed.
 - The host's installed NVIDIA kernel module version must match `DRIVER_VERSION`.
 - Each container in `CONTAINER_IDS` must exist and be running when the script
   executes.
+
+## Disclaimer
+
+This script runs as root on your Proxmox host and modifies containers. It's
+provided as-is, with no warranty. Read it before you run it. You are
+responsible for verifying the driver version, backing up/snapshotting your
+containers, and anything that happens to your Proxmox install as a result of
+using this — I am not liable for broken containers, lost GPU passthrough, or
+any other damage.
