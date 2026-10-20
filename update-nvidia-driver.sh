@@ -186,7 +186,11 @@ for CID in "${CONTAINER_IDS[@]}"; do
   pct exec "${CID}" -- chmod +x "${CONTAINER_PATH}"
 
   echo "==> Running driver installer inside container..."
-  if ! pct exec "${CID}" -- bash "${CONTAINER_PATH}" --no-kernel-module -s; then
+  # Containers run headless (no X server, no pkg-config/X SDK), so the
+  # installer can't query X paths and warns that it guessed them. Pass the
+  # standard paths explicitly to skip the guess and the warning.
+  if ! pct exec "${CID}" -- bash "${CONTAINER_PATH}" --no-kernel-module -s \
+      --x-prefix=/usr --x-library-path=/usr/lib --x-module-path=/usr/lib/xorg/modules; then
     echo "ERROR: driver installation failed in container ${LABEL}." >&2
     FAILED_CONTAINERS+=("${LABEL}")
     pct exec "${CID}" -- rm -f "${CONTAINER_PATH}" || true
