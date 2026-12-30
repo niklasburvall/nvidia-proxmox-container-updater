@@ -156,12 +156,10 @@ should list an `ffmpeg` process.
 
 ## Example run
 
+Installer output is shortened here.
+
 ```
 root@pve:~# ./update-nvidia-driver.sh
-
-WARNING: 'nvidia-smi' not found on host — could not verify that the host kernel module matches DRIVER_VERSION=580.159.04.
-         Make sure it matches before continuing, or containers will lose GPU access.
-Continue anyway? [y/N] y
 
 About to install NVIDIA driver 580.159.04 (userspace only) into container(s): 100 (jellyfin)
 Proceed? [y/N] y
@@ -174,6 +172,8 @@ Proceed? [y/N] y
 Verifying archive integrity... OK
 Uncompressing NVIDIA Accelerated Graphics Driver for Linux-x86_64 580.159.04.....
 ==> Cleaning up...
+==> Verifying GPU access inside container...
+<your GPU model>, 580.159.04
 ✓ Container 100 (jellyfin) updated to driver 580.159.04.
 
 ✓ Done! Driver 580.159.04 installed in container(s): 100 (jellyfin)
@@ -192,6 +192,10 @@ Uncompressing NVIDIA Accelerated Graphics Driver for Linux-x86_64 580.159.04....
      install), passing the standard X library/module paths explicitly since
      headless containers can't report them.
    - Cleans up the installer file from inside the container.
+   - Runs `nvidia-smi` inside the container to verify the GPU responds; if it
+     doesn't, the container is reported as failed.
+   - Checks that `/dev/nvidia-uvm` exists inside the container and warns if
+     not: `nvidia-smi` works without it, but CUDA (NVENC/NVDEC) doesn't.
 4. Prints a summary; exits non-zero if any container failed.
 
 ## Safety checks
@@ -205,6 +209,9 @@ Before touching anything, the script verifies:
 - If `nvidia-smi` is available on the host, its reported driver version is
   compared against `DRIVER_VERSION` — a mismatch prompts a confirmation instead
   of silently installing a version that won't match the host kernel module.
+- If the host has an NVIDIA driver but no `/dev/nvidia-uvm`, it warns: containers
+  that pass it through won't start after the next reboot (see
+  [Make sure the device nodes exist at boot](#2-make-sure-the-device-nodes-exist-at-boot)).
 - The downloaded file is a plausible size and looks like an NVIDIA installer
   (guards against NVIDIA returning a small HTML error page for a bad version
   URL and the script happily trying to execute it).
@@ -212,9 +219,11 @@ Before touching anything, the script verifies:
 It then prints exactly what it's about to do (driver version + container list)
 and asks for confirmation, unless `-y`/`--yes` is passed.
 
-If installation fails on one container, the script reports it and continues
-with the rest rather than aborting the whole run; it exits non-zero at the end
-if anything failed.
+If any step fails on one container (making the installer executable, the
+installation, or the GPU check), the script reports it and continues with the
+rest rather than aborting the whole run; it exits non-zero at the end if
+anything failed. Failing to delete the installer from the container afterwards
+is only a warning, since the driver is already installed by then.
 
 ## Requirements
 

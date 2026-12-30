@@ -126,6 +126,15 @@ else
   fi
 fi
 
+# /dev/nvidia-uvm is only created on first CUDA use unless the boot setup in the
+# README is in place. Running containers already had it when they started, but
+# a container started after a reboot without it would fail to start.
+if command -v nvidia-smi >/dev/null 2>&1 && [ ! -c /dev/nvidia-uvm ]; then
+  echo "WARNING: /dev/nvidia-uvm does not exist on the host. Containers that pass it through won't start"
+  echo "         after the next reboot. Create it now with 'nvidia-modprobe -u -c=0' and make it permanent"
+  echo "         with the boot setup in the README ('Make sure the device nodes exist at boot')."
+fi
+
 echo ""
 echo "About to install NVIDIA driver ${DRIVER_VERSION} (userspace only) into container(s): ${CONTAINER_LABELS[*]}"
 if ! confirm "Proceed?"; then
@@ -182,8 +191,15 @@ for CID in "${CONTAINER_IDS[@]}"; do
     continue
   fi
 
+  # Checked explicitly: under `set -e` an unchecked failure here would abort
+  # the whole run instead of moving on to the next container.
   echo "==> Setting executable permission inside container..."
-  pct exec "${CID}" -- chmod +x "${CONTAINER_PATH}"
+  if ! pct exec "${CID}" -- chmod +x "${CONTAINER_PATH}"; then
+    echo "ERROR: could not make the installer executable in container ${LABEL}." >&2
+    FAILED_CONTAINERS+=("${LABEL}")
+    pct exec "${CID}" -- rm -f "${CONTAINER_PATH}" || true
+    continue
+  fi
 
   echo "==> Running driver installer inside container..."
   # Containers run headless (no X server, no pkg-config/X SDK), so the
@@ -197,8 +213,33 @@ for CID in "${CONTAINER_IDS[@]}"; do
     continue
   fi
 
+  # The driver is installed at this point: a leftover file in /tmp is not a
+  # reason to stop or to report the container as failed.
   echo "==> Cleaning up..."
-  pct exec "${CID}" -- rm -f "${CONTAINER_PATH}"
+  if ! pct exec "${CID}" -- rm -f "${CONTAINER_PATH}"; then
+    echo "WARNING: could not remove ${CONTAINER_PATH} from container ${LABEL}; delete it by hand." >&2
+  fi
+
+  # A successful install doesn't prove the GPU works: a host/container version
+  # mismatch or broken passthrough only shows up when the driver is used.
+  # nvidia-smi prints some errors on stdout, so show its output on failure.
+  echo "==> Verifying GPU access inside container..."
+  if ! GPU_INFO="$(pct exec "${CID}" -- nvidia-smi --query-gpu=name,driver_version --format=csv,noheader)"; then
+    echo "ERROR: driver installed, but nvidia-smi failed in container ${LABEL}:" >&2
+    echo "       ${GPU_INFO:-(no output)}" >&2
+    echo "       Check that the host driver is also ${DRIVER_VERSION} and that GPU passthrough is configured." >&2
+    FAILED_CONTAINERS+=("${LABEL}")
+    continue
+  fi
+  echo "${GPU_INFO}"
+
+  # nvidia-smi works without /dev/nvidia-uvm, but CUDA (NVENC/NVDEC, LLM
+  # engines) does not. Missing here means the container config lacks the devN:
+  # entry for it. A warning, not a failure: the driver itself is fine.
+  if ! pct exec "${CID}" -- test -c /dev/nvidia-uvm; then
+    echo "WARNING: /dev/nvidia-uvm is missing in container ${LABEL}: CUDA will not work there." >&2
+    echo "         Add it to /etc/pve/lxc/${CID}.conf (see 'Pass the devices into the container' in the README)." >&2
+  fi
 
   echo "✓ Container ${LABEL} updated to driver ${DRIVER_VERSION}."
 done
